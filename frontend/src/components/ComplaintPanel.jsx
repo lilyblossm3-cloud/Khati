@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Copy, Download, FileText } from 'lucide-react'
 import { AUTHORITIES } from '../config/authorities.js'
 import { translateReason, useLanguage } from '../i18n.js'
@@ -43,12 +43,10 @@ export default function ComplaintPanel({ result }) {
   const [locationNote, setLocationNote] = useState('')
   const [text, setText] = useState('')
   const [manuallyEdited, setManuallyEdited] = useState(false)
-  const [copyStatus, setCopyStatus] = useState('')
-  const draftRef = useRef(null)
+  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     if (!manuallyEdited && result) {
-      setCopyStatus('')
       setText(
         buildComplaintDraft({
           extracted: result.extracted,
@@ -62,13 +60,20 @@ export default function ComplaintPanel({ result }) {
     }
   }, [result, locationNote, manuallyEdited, lang, t])
 
+  function handleNoteChange(value) {
+    setLocationNote(value)
+    if (manuallyEdited) {
+      setManuallyEdited(false)
+    }
+  }
+
   async function copyDraft() {
     try {
       await navigator.clipboard.writeText(text)
-      setCopyStatus('copied')
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
     } catch {
-      draftRef.current?.select()
-      setCopyStatus(document.execCommand('copy') ? 'copied' : 'copyFallback')
+      setCopied(false)
     }
   }
 
@@ -99,8 +104,7 @@ export default function ComplaintPanel({ result }) {
         <input
           type="text"
           value={locationNote}
-          disabled={manuallyEdited}
-          onChange={(event) => setLocationNote(event.target.value)}
+          onChange={(event) => handleNoteChange(event.target.value)}
           placeholder={t.complaint.locationNotePlaceholder}
           maxLength={200}
         />
@@ -108,25 +112,20 @@ export default function ComplaintPanel({ result }) {
 
       <label className="complaint-field">
         <span>{t.complaint.draftLabel}</span>
-        <textarea ref={draftRef}
+        <textarea
           rows={11}
           value={text}
           onChange={(event) => {
-            setCopyStatus('')
             setManuallyEdited(true)
             setText(event.target.value)
           }}
         />
       </label>
 
-      {manuallyEdited && <div className="draft-reset">
-        <p>{t.complaint.editedNote}</p>
-        <button type="button" className="text-button" onClick={() => setManuallyEdited(false)}>{t.complaint.rebuild}</button>
-      </div>}
       <div className="complaint-actions">
         <button type="button" className="button button-secondary" onClick={copyDraft}>
-          {copyStatus === 'copied' ? <Check size={16} /> : <Copy size={16} />}
-          {t.complaint.copy}
+          {copied ? <Check size={16} /> : <Copy size={16} />}
+          {copied ? t.complaint.copied : t.complaint.copy}
         </button>
         <button type="button" className="button button-primary" onClick={downloadDraft}>
           <Download size={16} />
@@ -134,11 +133,17 @@ export default function ComplaintPanel({ result }) {
         </button>
       </div>
 
-      <p role="status">{copyStatus && t.complaint[copyStatus]}</p>
-      <details className="authorities-box data-values">
-        <summary>{t.complaint.whereToSend}</summary>
-        <ul>{AUTHORITIES.map(authority => <li key={authority.id}>{authority[lang]} ({authority.id})</li>)}</ul>
-      </details>
+      <div className="authorities-box">
+        <h5>{t.complaint.whereToSend}</h5>
+        <ul>
+          {AUTHORITIES.map((auth) => (
+            <li key={auth.id}>
+              <strong>{auth.name}</strong>
+              <span>{auth.hotline} · {auth.contact}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   )
 }

@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import { BarChart3, Clock, FileCheck2, RefreshCw, WifiOff } from 'lucide-react'
-import { CircleMarker, MapContainer, Popup } from 'react-leaflet'
+import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet'
 import {
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -10,7 +13,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { MapBase } from '../components/MapView.jsx'
 import { getStats, DEMO_MODE } from '../api.js'
 import { useLanguage } from '../i18n.js'
 import { issueColor, issueLabel } from '../utils/issues.js'
@@ -75,7 +77,7 @@ export default function DashboardPage() {
       </div>
 
       {loading && (
-        <div className="dashboard-loading" aria-label={t.common.loading}>
+        <div className="dashboard-loading" aria-label="Loading dashboard">
           <div className="dashboard-kpi-grid">
             <div className="skeleton-card" />
             <div className="skeleton-card" />
@@ -108,7 +110,7 @@ export default function DashboardPage() {
 
       {!loading && !error && stats && !isEmpty && (
         <div className="dashboard-sections">
-          <section className="dashboard-kpi-grid" aria-label={t.dashboard.reportsReceivedLabel}>
+          <section className="dashboard-kpi-grid" aria-label="Report counts">
             <div className="kpi-card">
               <div className="kpi-icon kpi-icon-approved"><FileCheck2 size={20} /></div>
               <div>
@@ -134,12 +136,21 @@ export default function DashboardPage() {
               {issueData.length === 0 ? (
                 <p className="dash-empty">{t.dashboard.noIssueData}</p>
               ) : (
-                <ul className="issue-bars">
-                  {issueData.map(item => <li key={item.key}>
-                    <span>{item.issue}</span><strong>{item.count.toLocaleString(lang)}</strong>
-                    <div aria-hidden="true"><i style={{width: `${100 * item.count / Math.max(...issueData.map(row => row.count))}%`, background: item.color}} /></div>
-                  </li>)}
-                </ul>
+                <div className="chart-box">
+                  <ResponsiveContainer width="100%" height={260}>
+                    <BarChart data={issueData} margin={{ top: 10, right: 12, left: -12, bottom: 20 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#eadfce" />
+                      <XAxis dataKey="issue" tick={{ fontSize: 11, fill: '#7a6a58' }} interval={0} angle={-12} textAnchor="end" height={54} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#7a6a58' }} />
+                      <Tooltip />
+                      <Bar dataKey="count" name={t.dashboard.reportsReceivedLabel} radius={[4, 4, 0, 0]}>
+                        {issueData.map((entry) => (
+                          <Cell key={entry.key} fill={entry.color} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               )}
             </article>
 
@@ -151,7 +162,6 @@ export default function DashboardPage() {
               {weekData.length === 0 ? (
                 <p className="dash-empty">{t.dashboard.noWeekData}</p>
               ) : (
-                <>
                 <div className="chart-box">
                   <ResponsiveContainer width="100%" height={260}>
                     <LineChart data={weekData} margin={{ top: 10, right: 14, left: -12, bottom: 10 }}>
@@ -171,10 +181,6 @@ export default function DashboardPage() {
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
-                <details className="data-values"><summary>{t.dashboard.viewValues}</summary>
-                  <ul>{weekData.map(row => <li key={row.week}>{row.week} · {row.count.toLocaleString(lang)} {t.dashboard.colReports}</li>)}</ul>
-                </details>
-                </>
               )}
             </article>
           </section>
@@ -250,8 +256,11 @@ export default function DashboardPage() {
               <p className="dash-empty">{t.dashboard.noAreaData}</p>
             ) : (
               <div className="dashboard-map-wrap">
-                <MapContainer center={DHAKA_CENTER} zoom={7} scrollWheelZoom={false} zoomControl={false} className="leaflet-map" style={{ height: '380px' }}>
-                  <MapBase />
+                <MapContainer center={DHAKA_CENTER} zoom={7} scrollWheelZoom className="leaflet-map" style={{ height: '380px' }}>
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
                   {areaPoints.map((area, index) => (
                     <CircleMarker
                       key={`${area.lat}-${area.lng}-${index}`}
@@ -268,9 +277,6 @@ export default function DashboardPage() {
                     </CircleMarker>
                   ))}
                 </MapContainer>
-                <details className="data-values"><summary>{t.dashboard.viewValues}</summary>
-                  <ul>{areaPoints.map(area => <li key={`${area.lat},${area.lng}`}>{area.lat}, {area.lng} · {area.count.toLocaleString(lang)} {t.dashboard.colReports}</li>)}</ul>
-                </details>
               </div>
             )}
           </section>

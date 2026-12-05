@@ -1,27 +1,13 @@
-import { useEffect, useState } from 'react'
-import { CircleMarker, MapContainer, Popup, TileLayer, ZoomControl, useMap, useMapEvents } from 'react-leaflet'
+import { useEffect } from 'react'
+import { CircleMarker, MapContainer, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { useLanguage } from '../i18n.js'
 import { formatReportDate } from '../utils/dates.js'
 import { issueColor, issueLabel } from '../utils/issues.js'
 
-export function MapBase() {
-  const { t } = useLanguage()
-  const [tilesFailed, setTilesFailed] = useState(false)
-  return <>
-    <ZoomControl key={t.common.zoomIn} zoomInTitle={t.common.zoomIn} zoomOutTitle={t.common.zoomOut} />
-    {!tilesFailed && <TileLayer
-      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-      url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-      eventHandlers={{ tileerror: () => setTilesFailed(true) }}
-    />}
-    {tilesFailed && <p className="tile-notice" role="status">{t.common.tilesFailed}</p>}
-  </>
-}
-
 function MapController({ target, onClick }) {
   const map = useMap()
   useEffect(() => {
-    if (target) map.setView([target.lat, target.lng], Math.max(map.getZoom(), 10), { animate: false })
+    if (target) map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 12), { duration: 0.6 })
   }, [map, target])
   useMapEvents({ click: (event) => onClick?.(event.latlng) })
   return null
@@ -30,8 +16,11 @@ function MapController({ target, onClick }) {
 export default function MapView({ reports = [], height = '420px', target, onPinSelect, onClick, selectedPoint }) {
   const { lang, t } = useLanguage()
   return (
-    <MapContainer center={[23.8103, 90.4125]} zoom={7} zoomControl={false} scrollWheelZoom={false} className="leaflet-map" style={{ height }}>
-      <MapBase />
+    <MapContainer center={[23.8103, 90.4125]} zoom={7} scrollWheelZoom className="leaflet-map" style={{ height }}>
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
       <MapController target={target} onClick={onClick} />
       {reports.map((report) => (
         <CircleMarker

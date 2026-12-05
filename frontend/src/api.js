@@ -22,6 +22,16 @@ function loadPendingReports() {
   }
 }
 
+const pendingReports = loadPendingReports()
+
+function savePendingReports() {
+  try {
+    window.localStorage.setItem(PENDING_KEY, JSON.stringify(pendingReports))
+  } catch {
+    // Private browsing or storage is unavailable; keep the session copy only.
+  }
+}
+
 function wait(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -68,13 +78,6 @@ export async function getReports(batchNo) {
 export async function createReport(payload) {
   if (payload.website && payload.website.trim()) return { status: 'ok' }
 
-  await wait(250)
-  const persist = () => persistReport(payload)
-  return navigator.locks ? navigator.locks.request(PENDING_KEY, persist) : persist()
-}
-
-function persistReport(payload) {
-  const pendingReports = loadPendingReports()
   const now = Date.now()
   const duplicate = pendingReports.some((item) => (
     (item.product_name || '').trim().toLowerCase() === payload.product_name.trim().toLowerCase()
@@ -85,6 +88,7 @@ function persistReport(payload) {
     throw new ApiError(409, 'You already reported this product and batch recently')
   }
 
+  await wait(650)
   const report = {
     id: now,
     ...payload,
@@ -93,11 +97,11 @@ function persistReport(payload) {
     note: payload.note?.trim() || null,
     website: undefined,
     created_at: new Date(now).toISOString(),
-    is_demo: true,
+    is_demo: false,
     status: 'pending',
   }
   pendingReports.push(report)
-  window.localStorage.setItem(PENDING_KEY, JSON.stringify(pendingReports))
+  savePendingReports()
   return report
 }
 
@@ -109,9 +113,9 @@ export async function getBatchRisk(batchNo) {
 
 export async function getStats() {
   await wait(500)
-  return getMockStats(loadPendingReports().length)
+  return getMockStats(pendingReports.length)
 }
 
-export function hasPendingReport(id) {
-  return Boolean(id) && loadPendingReports().some(report => String(report.id) === id && report.status === 'pending')
+export function getDemoPendingCount() {
+  return pendingReports.length
 }

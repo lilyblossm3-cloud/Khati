@@ -2,12 +2,16 @@
 
 Built for Aethermind by BRAC University (Round 1). Deadline: Dec 5, 2026, 11:59 PM BST.
 
+## Status
+
+The Round 1 submission is the static frontend in `frontend/`. It uses fixture data and makes no API or AI-service calls. Every backend, database, and AI item below is a plan for the Dec 11–20 build window only; none of it is included in this repository. See [`build-window.md`](build-window.md).
+
 ## One-line pitch
-We help Bangladeshi consumers check fake and expired FMCG products (oil, spices,
+We help Bangladeshi consumers check suspected counterfeit and expired FMCG products (oil, spices,
 baby food, cosmetics) by photographing the label, and we map community reports
 of suspicious products.
 
-## Scope (Round 1 final)
+## Scope (proposed for the Dec 11–20 build)
 IN:
 1. Upload or take 1 to 5 photos of a product (front, batch/dates side, BSTI side, other).
 2. A vision API extracts: product name, category, batch number, MFG date, EXP date,
@@ -45,7 +49,7 @@ OUT (phase 2, say so openly in README and pitch):
 - Shop trust scores or naming shops publicly. Never build this.
 - Price-anomaly detection, offline OCR.
 
-## Architecture
+## Proposed architecture (not included in this repository)
 Frontend (React + Vite, Vercel)
   -> Backend API (Python FastAPI, Render)
        - /analyze: images -> Gemini vision API -> structured JSON -> verifier -> rule engine
@@ -55,14 +59,14 @@ Frontend (React + Vite, Vercel)
   -> Charts: Recharts
 
 ## Repo structure
-frontend/   web app
-backend/    FastAPI app, rule engine, tests, data files, eval script
-docs/       SPEC.md, AGENT_PROMPTS.md, lean canvas, screenshots
+frontend/   static web app (Round 1 submission)
+docs/       SPEC.md, build-window.md, pitch.md, Khati-JU_PlanB-pitch.pdf
+backend/    planned FastAPI app for Dec 11–20; not in this repository
 
-## API contract
+## Proposed API contract (not included in this repository)
 
 POST /analyze (multipart form, repeated field "images", 1 to 5 files)
-Limits: max 5 files, max 5 MB per file, max 15 MB total, only jpeg/png/webp.
+Limits: max 5 files, max 5 MB per file, max 25 MB total, only jpeg/png/webp.
 Rate limit: 10 requests per minute per IP (429 when exceeded).
 Fields found on any photo are merged into one result. If photos disagree on a
 value, return the most legible one, lower the confidence, and add a reason
@@ -135,9 +139,9 @@ GET /health -> {"status": "ok"}
 
 ## Batch risk levels (constants in code)
 none = 0 approved reports, low = 1, medium = 2 to 3, high = 4 or more.
-Wording: "Reports received", never "this batch is fake".
+Wording: "Reports received", never state that a batch is confirmed counterfeit.
 
-## Rule engine (backend/app/rules.py)
+## Rule engine (planned: backend/app/rules.py)
 Inputs: the "extracted" object plus today's date (an argument, so tests control it).
 Rules, applied in order, collecting reasons:
 1. If confidence < 0.4 or both dates are null -> UNREADABLE.
@@ -156,7 +160,7 @@ Month-only dates count as the last day of that month for expiry.
 Date parsing must handle: YYYY-MM-DD, YYYY-MM, 12/2026, DEC 2026, 12-12-26,
 12.12.2026. Unparseable dates are treated as null and must never crash.
 
-## Verifier (backend)
+## Verifier (planned backend)
 After the main extraction, make a second, separate vision call that re-reads ONLY
 batch_no, mfg_date, exp_date from the same images. Compare both readings.
 - Same values: status "agree".
@@ -165,7 +169,7 @@ batch_no, mfg_date, exp_date from the same images. Compare both readings.
 - Second call fails or times out: status "skipped" and continue normally.
 The verifier is a second check, not a guarantee of correctness.
 
-## Ingredient flags (backend)
+## Ingredient flags (planned backend)
 - The vision call also returns "ingredients_text" (raw printed ingredient list or null).
 - backend/app/data/allergens.json: fixed list (milk, egg, peanut, tree nuts,
   wheat/gluten, soy, fish, shellfish, sesame, mustard) with English and Bangla
@@ -177,7 +181,7 @@ The verifier is a second check, not a guarantee of correctness.
   Additives Use Regulations 2017 (the "use with caution" schedule) and checked by a
   human before verified=true. The matcher uses only verified=true entries.
 - Wording: "Ingredient list mentions: milk" and
-  "Listed for caution in BFSA regulation, please check". Never "harmful" or "safe".
+  "Listed for caution in BFSA regulation, please check". Never "harmful" or make a safety claim.
 - Labels do not show amounts, so we never judge quantity.
 
 ## Complaint generator (frontend)
@@ -201,10 +205,10 @@ The verifier is a second check, not a guarantee of correctness.
 - "Listen" button uses window.speechSynthesis with lang "bn-BD". If no Bangla
   voice exists, hide the button and show a small note.
 
-## Wording rules (frontend and backend)
-- Never use the words "safe", "genuine" or "fake" in result text. LOOKS_OK means
-  "no problems found on the label". Use "suspected", "reports received" and
-  "please check".
+## Wording rules (frontend and planned backend)
+- Never state that a result proves authenticity or safety. Use "suspected",
+  "reports received" and "please check". LOOKS_OK means "no problems found on
+  the label".
 - Never name, rate or score shops.
 - After submitting a report, show "Report received, pending review" because new
   reports are not visible on the map until approved.
@@ -236,7 +240,7 @@ The verifier is a second check, not a guarantee of correctness.
 - Update this spec if you change an endpoint or a field.
 
 ## Honest limitations (must appear in README and pitch)
-- Detection is based on label text only. We cannot confirm a product is genuine.
+- Detection is based on label text only. We cannot confirm a product's authenticity.
 - BSTI check is presence only; imported products may legitimately lack it.
 - Vision reading can be wrong on blurry, sideways or curved labels. The app shows
   what it read, runs a second check, and lets the user correct it.
@@ -249,20 +253,22 @@ The verifier is a second check, not a guarantee of correctness.
 - Brand data integration, clone detection and QR verification are phase 2.
 
 ## Accuracy report
-Run backend/eval/accuracy.py on 15 to 20 real products with a ground_truth.csv
+After the Dec 11–20 build, run backend/eval/accuracy.py on 15 to 20 real products with a ground_truth.csv
 (image_files, batch_no, mfg_date, exp_date). Publish per-field exact-match
 percentages, null counts and mismatches in the README and the deck. Do not claim
 a number that was not measured.
 
-## AI tools and APIs used (must be disclosed in README)
-- Gemini vision API (model set by GEMINI_MODEL) for label text extraction and the
-  second-read verifier.
-- Antigravity (AI coding agent) used to generate most of the code.
-- Claude (Anthropic AI assistant) used for planning, prompt writing and review.
-(Edit this list so it matches what the team really used.)
+## AI tools and APIs
 
-## Implementation notes (backend, current)
-- /analyze also returns ingredients: {text, allergens, caution_additives, note}. llergens/caution_additives are local list matches (no safety judgement); caution_additives uses only verified entries from ackend/app/data/additives.json (empty by default).
-- Upload guard (implemented): max 5 images, max 5 MB each, max 25 MB total, only jpeg/png/webp.
-- Report abuse protection (implemented): POST /reports stores pending + IP hash only; honeypot website returns 200 and stores nothing; duplicate (same IP hash + product_name + batch_no within 24h) returns 409; GET /reports shows approved only; PATCH /reports/{id}/approve requires X-Admin-Token.
+The team's project records list the following tools. The deployed Round 1 prototype does not call any AI model.
+
+- **OpenAI Codex:** preliminary-round code and documentation edits; pitch materials.
+- **Google Antigravity:** frontend implementation and prototyping.
+- **Claude (Anthropic):** planning, prompt writing and review.
+- **Gemini vision API:** planned label-text extraction and second-read verifier for the Dec 11–20 build only; not connected in Round 1.
+
+## Planned implementation notes (Dec 11–20, not in this repository)
+- /analyze also returns ingredients: {text, allergens, caution_additives, note}. Allergens and caution additives are local list matches (no safety judgement); caution additives use only verified entries from backend/app/data/additives.json (empty by default).
+- Upload guard (planned): max 5 images, max 5 MB each, max 25 MB total, only jpeg/png/webp.
+- Report abuse protection (planned): POST /reports stores pending + IP hash only; honeypot website returns 200 and stores nothing; duplicate (same IP hash + product_name + batch_no within 24h) returns 409; GET /reports shows approved only; PATCH /reports/{id}/approve requires X-Admin-Token.
 - GET /stats and GET /batches/{batch_no} aggregate approved reports only. Demo seed reports are approved and marked demo data.
