@@ -83,7 +83,7 @@ export default function App() {
 
         <footer className="site-footer">
           <span>{t.footerBuilt}</span>
-          <a href="https://github.com/NaosinLineya/Khati" target="_blank" rel="noreferrer">{t.footerRepo} <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/lilyblossm3-cloud/Khati" target="_blank" rel="noreferrer">{t.footerRepo} <span aria-hidden="true">↗</span></a>
         </footer>
 
         <nav className="mobile-tabs" aria-label="Main navigation">
