@@ -40,7 +40,7 @@ function report(id, productName, batchNo, issueType, lat, lng, days) {
     issue_type: issueType,
     lat,
     lng,
-    note: 'demo data',
+    note: null,
     created_at: daysAgo(days),
     is_demo: true,
     status: 'approved',
@@ -177,12 +177,12 @@ const REASONS = {
   noBatch: 'No batch number found.',
   noBsti: 'No BSTI mark visible; imported products may not carry one.',
   noExpiry: 'Expiry date not visible; expiration could not be verified.',
-  allPassed: 'All label checks passed.',
+  allPassed: 'Sample dates and batch appear consistent.',
 }
 
-function parseDate(value, isExpiry = false) {
+export function parseDate(value, isExpiry = false) {
   if (!value || typeof value !== 'string') return null
-  const text = value.trim().replaceAll('/', '-').replaceAll('.', '-')
+  const text = value.trim().replace(/[০-৯]/g, digit => String('০১২৩৪৫৬৭৮৯'.indexOf(digit))).replaceAll('/', '-').replaceAll('.', '-')
   let year
   let month
   let day
@@ -210,7 +210,7 @@ function parseDate(value, isExpiry = false) {
 
   if (!year || !month || month < 1 || month > 12 || year < 1900 || year > 2100) return null
   const daysInMonth = new Date(year, month, 0).getDate()
-  const resolvedDay = day || (isExpiry ? daysInMonth : 1)
+  const resolvedDay = day ?? (isExpiry ? daysInMonth : 1)
   if (resolvedDay < 1 || resolvedDay > daysInMonth) return null
   return new Date(year, month - 1, resolvedDay)
 }
@@ -258,6 +258,14 @@ export function evaluateMock(extracted) {
       }
     }
   }
+  if (mfg && mfg > today) {
+    reasons.push('Manufacture date is in the future.')
+    verdicts.push('SUSPICIOUS')
+  }
+  if (!mfg && exp) {
+    reasons.push('Manufacture date is missing.')
+    verdicts.push('SUSPICIOUS')
+  }
   const batchMissing = !extracted?.batch_no || !String(extracted.batch_no).trim()
   if (batchMissing && !unreadable) {
     reasons.push(REASONS.noBatch)
@@ -267,6 +275,7 @@ export function evaluateMock(extracted) {
     reasons.push(REASONS.noBsti)
   }
   if (!exp && !unreadable) {
+    verdicts.push('SUSPICIOUS')
     reasons.push(REASONS.noExpiry)
   }
 
@@ -292,7 +301,7 @@ const SCENARIOS = {
       confidence: 0.91,
     },
     verdict: 'LOOKS_OK',
-    reasons: ['All label checks passed.'],
+    reasons: ['Sample dates and batch appear consistent.'],
     verification: { status: 'agree', fields_disagreeing: [] },
     batch_risk: getMockBatchRisk('SB-2026-09'),
     ingredients: {

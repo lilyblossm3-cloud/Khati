@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, CircleHelp, Clock3, FileText, FlaskConical, ImagePlus, LoaderCircle, RotateCcw, ShieldAlert, ShieldCheck, Sparkles, Square, Trash2, Upload, Volume2 } from 'lucide-react'
 import { analyzeImages, ApiError, DEMO_MODE, evaluateExtracted, getBatchRisk } from '../api.js'
-import { DEMO_SCENARIO_KEYS } from '../mockData.js'
+import { DEMO_SCENARIO_KEYS, parseDate } from '../mockData.js'
 import ComplaintPanel from '../components/ComplaintPanel.jsx'
 import { translateAllergen, translateCategory, translateFieldLabel, translateReason, useLanguage } from '../i18n.js'
 import { formatDate } from '../utils/dates.js'
@@ -34,7 +34,7 @@ function apiErrorMessage(error, t) {
   return error.message || err.generic
 }
 
-function PhotoSlot({ slot, index, image, onChoose, onRemove, disabled, addPhotoLabel }) {
+function PhotoSlot({ slot, index, image, onChoose, onRemove, disabled, addPhotoLabel, removePhotoLabel }) {
   const inputRef = useRef(null)
   return (
     <div className={`photo-slot${image ? ' has-image' : ''}`}>
@@ -42,16 +42,16 @@ function PhotoSlot({ slot, index, image, onChoose, onRemove, disabled, addPhotoL
         <>
           <img className="photo-thumb" src={image.preview} alt={slot.title} />
           <div className="photo-slot-info"><strong>{slot.title}</strong><span>{slot.hint}</span></div>
-          <button type="button" className="icon-button remove-photo" onClick={() => onRemove(image.id)} aria-label={slot.title} disabled={disabled}><Trash2 size={17} /></button>
+          <button type="button" className="icon-button remove-photo" onClick={() => onRemove(image.id)} aria-label={`${removePhotoLabel}: ${slot.title}`} disabled={disabled}><Trash2 size={17} /></button>
         </>
       ) : (
         <>
-          <button className="photo-add" type="button" onClick={() => inputRef.current?.click()} disabled={disabled} aria-label={`${addPhotoLabel}: ${slot.title}`}>
+          <span className="photo-add" aria-hidden="true">
             <ImagePlus size={22} />
-          </button>
+          </span>
           <div className="photo-slot-info"><strong>{slot.title}</strong><span>{slot.hint}</span></div>
-          <button className="photo-select" type="button" onClick={() => inputRef.current?.click()} disabled={disabled}>{addPhotoLabel}</button>
-          <input ref={inputRef} className="visually-hidden" type="file" accept="image/*" onChange={(event) => { onChoose(event.target.files?.[0], index); event.target.value = '' }} aria-label={slot.title} />
+          <button aria-label={`${addPhotoLabel}: ${slot.title}`} className="photo-select" type="button" onClick={() => inputRef.current?.click()} disabled={disabled}>{addPhotoLabel}</button>
+          <input ref={inputRef} hidden type="file" accept="image/*" onChange={(event) => { onChoose(event.target.files?.[0], index); event.target.value = '' }} aria-label={slot.title} />
         </>
       )}
     </div>
@@ -68,6 +68,7 @@ export default function ScanPage() {
   const [elapsed, setElapsed] = useState(0)
   const [editMode, setEditMode] = useState(false)
   const [edited, setEdited] = useState({})
+  const [invalidField, setInvalidField] = useState(null)
   const [savingEdit, setSavingEdit] = useState(false)
   const [updated, setUpdated] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
@@ -102,6 +103,10 @@ export default function ScanPage() {
     setSpeaking(false)
   }, [lang])
 
+  useLayoutEffect(() => {
+    if (result) resultRef.current?.focus()
+  }, [result])
+
   async function addImage(file, slotIndex) {
     if (!file) return
     setError('')
@@ -124,26 +129,24 @@ export default function ScanPage() {
       setImages((current) => [...current, { id: `${Date.now()}-${Math.random()}`, file: resized, preview, slotIndex }])
     } catch (issue) {
       pendingUploads.current -= 1
-      setError(issue.message)
+      setError(t.scan.imageError)
     }
   }
 
   function removeImage(id) {
-    setImages((current) => {
-      const removed = current.find((image) => image.id === id)
-      if (removed) {
-        URL.revokeObjectURL(removed.preview)
-        imageUrls.current.delete(removed.preview)
-        photoCount.current -= 1
-        totalImageBytes.current -= removed.file.size
-      }
-      return current.filter((image) => image.id !== id)
-    })
+    const removed = images.find(image => image.id === id)
+    if (!removed) return
+    URL.revokeObjectURL(removed.preview)
+    imageUrls.current.delete(removed.preview)
+    photoCount.current -= 1
+    totalImageBytes.current -= removed.file.size
+    setImages(current => current.filter(image => image.id !== id))
   }
 
   async function runAnalysis(sampleKey = null) {
-    if (busy) return
+    if (busy || savingEdit) return
     if (!sampleKey && !images.length) return
+    setInvalidField(null)
     setBusy(true)
     setError('')
     setResult(null)
@@ -173,7 +176,6 @@ export default function ScanPage() {
       setUpdated(false)
       setEditMode(false)
       setShowComplaint(false)
-      window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120)
     } catch (issue) {
       setError(apiErrorMessage(issue, t))
     } finally {
@@ -191,6 +193,14 @@ export default function ScanPage() {
   async function saveCorrections(event) {
     event.preventDefault()
     if (!result || savingEdit) return
+    for (const key of ['mfg_date', 'exp_date']) {
+      if (edited[key]?.trim() && !parseDate(edited[key], key === 'exp_date')) {
+        setInvalidField(key)
+        event.currentTarget.elements[key].focus()
+        return
+      }
+    }
+    setInvalidField(null)
     setSavingEdit(true)
     setError('')
     const extracted = { ...result.extracted, ...edited }
@@ -208,6 +218,7 @@ export default function ScanPage() {
         verification: { status: 'skipped', fields_disagreeing: [] },
         batch_risk: nextBatchRisk,
       })
+      setConfirmed(false)
       setUpdated(true)
       setEditMode(false)
     } catch (issue) {
@@ -236,7 +247,7 @@ export default function ScanPage() {
     setEditMode(false)
     setUpdated(false)
     setShowComplaint(false)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    document.querySelector('.demo-scenario')?.focus()
   }
 
   const verdictMeta = result ? VERDICT_META[result.verdict] || VERDICT_META.UNREADABLE : null
@@ -265,7 +276,7 @@ export default function ScanPage() {
     }
     synth.cancel()
     const translatedReasons = (result.reasons || []).map((item) => translateReason(item, lang))
-    const textToRead = [verdictTitle, ...translatedReasons].filter(Boolean).join('. ')
+    const textToRead = [t.demo.sampleResultNote, verdictTitle, t.scan.limitationsNote, ...translatedReasons].filter(Boolean).join('. ')
     const utterance = new SpeechSynthesisUtterance(textToRead)
     utterance.lang = speechLang
     utterance.voice = matchingVoice
@@ -302,91 +313,49 @@ export default function ScanPage() {
         </div>
       </section>
 
-      <section className="scan-panel" aria-labelledby="capture-heading">
-        <div className="section-heading-row">
-          <div><p className="eyebrow">{t.scan.step1Eyebrow} <span className="heading-separator">/</span> {t.scan.step1Label}</p><h2 id="capture-heading">{t.scan.step1Title}</h2></div>
-          <span className="photo-count"><ImagePlus size={15} /> {images.length} / 5</span>
-        </div>
-        <p className="section-intro">{t.scan.step1Intro}</p>
-        <div className="photo-grid">
-          {t.scan.slots.map((slot, index) => (
-            <PhotoSlot
-              key={index}
-              slot={slot}
-              index={index}
-              image={images.find((image) => image.slotIndex === index)}
-              onChoose={addImage}
-              onRemove={removeImage}
-              disabled={busy}
-              addPhotoLabel={t.scan.addPhoto}
-            />
-          ))}
-          {images.filter((image) => image.slotIndex >= 4).map((image) => (
-            <div className="photo-slot has-image extra-slot" key={image.id}>
-              <img className="photo-thumb" src={image.preview} alt={t.scan.additionalPhoto} />
-              <div className="photo-slot-info"><strong>{t.scan.additionalPhoto}</strong><span>{t.scan.photoAdded}</span></div>
-              <button type="button" className="icon-button remove-photo" onClick={() => removeImage(image.id)} aria-label={t.scan.additionalPhoto} disabled={busy}><Trash2 size={17} /></button>
+      {DEMO_MODE && (
+        <section className="demo-panel" aria-labelledby="demo-heading">
+          <div className="demo-panel-head">
+            <span className="demo-panel-icon"><FlaskConical size={19} aria-hidden="true" /></span>
+            <div>
+              <h2 id="demo-heading" tabIndex={-1}>{t.demo.sampleTitle}</h2>
+              <p>{t.demo.sampleIntro}</p>
             </div>
-          ))}
-          {images.length < 5 && (
-            <label className="extra-photo-slot">
-              <input className="visually-hidden" type="file" accept="image/*" onChange={(event) => { addImage(event.target.files?.[0], 4); event.target.value = '' }} disabled={busy} />
-              <span className="extra-add-icon"><Upload size={19} /></span><span>{t.scan.addAnotherAngle}</span>
-            </label>
-          )}
-        </div>
-        {DEMO_MODE && (
-          <section className="demo-panel" aria-labelledby="demo-heading">
-            <div className="demo-panel-head">
-              <span className="demo-panel-icon"><FlaskConical size={19} aria-hidden="true" /></span>
-              <div>
-                <h3 id="demo-heading">{t.demo.sampleTitle}</h3>
-                <p>{t.demo.sampleIntro}</p>
-              </div>
-            </div>
-            <div className="demo-scenario-grid" role="group" aria-label={t.demo.sampleTitle}>
-              {DEMO_SCENARIO_KEYS.map((key) => {
-                const meta = VERDICT_META[DEMO_SCENARIO_VERDICT[key]]
-                const Icon = meta.icon
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="demo-scenario"
-                    onClick={() => runAnalysis(key)}
-                    disabled={busy}
-                  >
-                    <span className={`demo-scenario-icon ${meta.className}`}><Icon size={18} aria-hidden="true" /></span>
-                    <span className="demo-scenario-text">
-                      <strong>{t.demo.scenarios[key]}</strong>
-                      <small>{t.demo.scenarioHints[key]}</small>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-            <p className="demo-panel-note"><Sparkles size={14} aria-hidden="true" /> {t.demo.uploadNote}</p>
-          </section>
-        )}
-        <div className="scan-actions">
-          <div className="privacy-hint"><ShieldCheck size={16} /><span>{t.scan.privacyHint}</span></div>
-          <button className="button button-primary check-button" type="button" disabled={!images.length || busy} onClick={checkProduct}>
-            {busy ? <><LoaderCircle className="spin" size={18} /> {t.scan.checking}{elapsed > 0 ? ` · ${elapsed}s` : ''}</> : <>{t.scan.checkProduct} <ChevronRight size={18} /></>}
-          </button>
-        </div>
-        {busy && <div className="progress-note" role="status">{slow ? t.scan.wakingServer : t.scan.readingLabel}</div>}
-        {error && <div className="inline-alert error-alert" role="alert"><AlertTriangle size={18} /><span>{error}</span>{!busy && images.length > 0 && <button className="text-button" onClick={checkProduct}>{t.common.retry}</button>}</div>}
-      </section>
+          </div>
+          <div className="demo-scenario-grid" role="group" aria-label={t.demo.sampleTitle}>
+            {DEMO_SCENARIO_KEYS.map((key) => {
+              const meta = VERDICT_META[DEMO_SCENARIO_VERDICT[key]]
+              const Icon = meta.icon
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="demo-scenario"
+                  onClick={() => runAnalysis(key)}
+                  disabled={busy || savingEdit}
+                >
+                  <span className={`demo-scenario-icon ${meta.className}`}><Icon size={18} aria-hidden="true" /></span>
+                  <span className="demo-scenario-text">
+                    <strong>{t.demo.scenarios[key]}</strong>
+                    <small>{t.demo.scenarioHints[key]}</small>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {busy && <p role="status">{t.scan.readingLabel}</p>}
+        </section>
+      )}
 
       {result && verdictMeta && (
-        <section className="result-section" aria-live="polite" ref={resultRef}>
+        <section className="result-section" tabIndex={-1} aria-labelledby="result-title" ref={resultRef}>
           <div className="section-heading-row result-section-heading"><div><p className="eyebrow">{t.scan.step2Eyebrow} <span className="heading-separator">/</span> {t.scan.step2Label}</p><h2>{t.scan.step2Title}</h2></div><button className="text-button quiet-button" onClick={startOver}><RotateCcw size={15} /> {t.scan.startOver}</button></div>
           <article className="result-card">
             <div className={`verdict-banner ${verdictMeta.className}`}>
               <ResultIcon size={29} strokeWidth={2} />
               <div className="verdict-banner-text">
                 <span className="verdict-kicker">{t.scan.verdictKicker}</span>
-                <h3>{verdictTitle}</h3>
+                <h3 id="result-title">{verdictTitle}</h3>
               </div>
               <div className="listen-area">
                 {speechSupported ? (
@@ -401,6 +370,7 @@ export default function ScanPage() {
             </div>
             <div className="result-content">
               {DEMO_MODE && <div className="demo-result-note"><Sparkles size={15} aria-hidden="true" /><span>{t.demo.sampleResultNote}</span></div>}
+              <p className="limitations-note"><ShieldCheck size={17} /><span>{t.scan.limitationsNote}</span></p>
               {updated && <div className="updated-note"><Check size={16} /> {t.scan.updatedNote}</div>}
               {result.verification?.status === 'disagree' && (
                 <div className="verifier-warning" role="status">
@@ -418,7 +388,11 @@ export default function ScanPage() {
               )}
               <div className="confidence-row"><span>{t.scan.confidenceLabel}</span><div className="confidence-track" role="progressbar" aria-label={t.scan.confidenceLabel} aria-valuenow={Math.round(result.extracted.confidence * 100)} aria-valuemin="0" aria-valuemax="100"><span style={{ width: `${Math.max(0, Math.min(100, result.extracted.confidence * 100))}%` }} /></div><strong>{Math.round(result.extracted.confidence * 100)}%</strong></div>
               <div className="correction-block">
-                <div className="correction-prompt"><div><strong>{t.scan.isThisCorrect}</strong><span>{t.scan.checkAgainstPackage}</span></div><div className="correction-actions"><button className={`button ${confirmed ? 'button-confirmed' : 'button-secondary'}`} onClick={() => setConfirmed(true)}><Check size={16} /> {t.scan.looksRight}</button><button className="text-button" onClick={() => setEditMode((value) => !value)}>{editMode ? t.scan.cancelEdit : t.scan.editDetails}</button></div></div>
+                <div className="correction-prompt"><div><strong>{t.scan.isThisCorrect}</strong><span>{t.scan.checkAgainstPackage}</span></div><div className="correction-actions"><button className={`button ${confirmed ? 'button-confirmed' : 'button-secondary'}`} aria-pressed={confirmed} onClick={() => setConfirmed(true)}><Check size={16} /> {confirmed ? t.scan.confirmed : t.scan.looksRight}</button><button className="text-button" aria-expanded={editMode} disabled={savingEdit} onClick={() => {
+                  setEdited({ batch_no: result.extracted.batch_no || '', mfg_date: result.extracted.mfg_date || '', exp_date: result.extracted.exp_date || '' })
+                  setInvalidField(null)
+                  setEditMode(!editMode)
+                }}>{editMode ? t.scan.cancelEdit : t.scan.editDetails}</button></div></div>
                 {editMode && <form className="edit-form" onSubmit={saveCorrections}>
                   <label className={disagreeingSet.has('batch_no') ? 'field-disagree' : ''}>
                     {t.fields.batch_no}
@@ -426,12 +400,13 @@ export default function ScanPage() {
                   </label>
                   <label className={disagreeingSet.has('mfg_date') ? 'field-disagree' : ''}>
                     {t.fields.mfg_date}
-                    <input type="text" placeholder={t.scan.datePlaceholder} value={edited.mfg_date || ''} onChange={(event) => setEdited({ ...edited, mfg_date: event.target.value })} />
+                    <input name="mfg_date" aria-invalid={invalidField === 'mfg_date'} aria-describedby={invalidField === 'mfg_date' ? 'edit-error' : undefined} type="text" placeholder={t.scan.datePlaceholder} value={edited.mfg_date || ''} onChange={(event) => setEdited({ ...edited, mfg_date: event.target.value })} />
                   </label>
                   <label className={disagreeingSet.has('exp_date') ? 'field-disagree' : ''}>
                     {t.fields.exp_date}
-                    <input type="text" placeholder={t.scan.datePlaceholder} value={edited.exp_date || ''} onChange={(event) => setEdited({ ...edited, exp_date: event.target.value })} />
+                    <input name="exp_date" aria-invalid={invalidField === 'exp_date'} aria-describedby={invalidField === 'exp_date' ? 'edit-error' : undefined} type="text" placeholder={t.scan.datePlaceholder} value={edited.exp_date || ''} onChange={(event) => setEdited({ ...edited, exp_date: event.target.value })} />
                   </label>
+                  {invalidField && <span id="edit-error" className="field-error" role="alert">{t.scan.errors.invalidDate}</span>}
                   <button className="button button-primary" type="submit" disabled={savingEdit}>{savingEdit ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />} {t.scan.saveCorrections}</button>
                 </form>}
               </div>
@@ -451,7 +426,7 @@ export default function ScanPage() {
                       ))}
                     </p>
                   )}
-                  <Link to="/map" className="text-link">{t.scan.seeReportsOnMap} <ChevronRight size={15} /></Link>
+                  <Link to={`/map?batch=${encodeURIComponent(result.extracted.batch_no)}`} className="text-link">{t.scan.seeReportsOnMap} <ChevronRight size={15} /></Link>
                 </div>
               )}
               {(allergens.length > 0 || cautionAdditives.length > 0) && (
@@ -470,10 +445,7 @@ export default function ScanPage() {
                       <ul className="caution-list">
                         {cautionAdditives.map((item) => (
                           <li key={item.name}>
-                            <strong>{item.name}</strong>
-                            {(item.source || item.clause) && (
-                              <span> — {[item.source, item.clause].filter(Boolean).join(', ')}</span>
-                            )}
+                            <strong>{lang === 'bn' && item.name === 'Tartrazine' ? 'টারট্রাজিন' : item.name}</strong>
                           </li>
                         ))}
                       </ul>
@@ -481,9 +453,9 @@ export default function ScanPage() {
                   )}
                 </div>
               )}
-              <p className="limitations-note"><ShieldCheck size={17} /><span>{t.scan.limitationsNote}</span></p>
+
               <div className="result-bottom-actions">
-                <button type="button" className="button button-secondary" onClick={() => setShowComplaint((open) => !open)}>
+                <button type="button" className="button button-secondary" aria-expanded={showComplaint} onClick={() => setShowComplaint((open) => !open)}>
                   <FileText size={17} /> {showComplaint ? t.scan.hideComplaint : t.scan.prepareComplaint}
                 </button>
                 <button type="button" className="button button-secondary" onClick={() => navigate('/report', { state: { product_name: result.extracted.product_name || '', batch_no: result.extracted.batch_no || '' } })}>{t.scan.reportThisProduct} <ChevronRight size={17} /></button>
@@ -494,6 +466,48 @@ export default function ScanPage() {
           </article>
         </section>
       )}
+
+      <details className="scan-panel">
+        <summary>{t.scan.step1Title}</summary>
+        <span className="photo-count"><ImagePlus size={15} /> {images.length} / 5</span>
+        <p className="section-intro">{t.scan.step1Intro}</p>
+        <div className="photo-grid">
+          {t.scan.slots.map((slot, index) => (
+            <PhotoSlot
+              key={index}
+              slot={slot}
+              index={index}
+              image={images.find((image) => image.slotIndex === index)}
+              onChoose={addImage}
+              onRemove={removeImage}
+              disabled={busy}
+              addPhotoLabel={t.scan.addPhoto}
+              removePhotoLabel={t.scan.removePhoto}
+            />
+          ))}
+          {images.filter((image) => image.slotIndex >= 4).map((image) => (
+            <div className="photo-slot has-image extra-slot" key={image.id}>
+              <img className="photo-thumb" src={image.preview} alt={t.scan.additionalPhoto} />
+              <div className="photo-slot-info"><strong>{t.scan.additionalPhoto}</strong><span>{t.scan.photoAdded}</span></div>
+              <button type="button" className="icon-button remove-photo" onClick={() => removeImage(image.id)} aria-label={`${t.scan.removePhoto}: ${t.scan.additionalPhoto}`} disabled={busy}><Trash2 size={17} /></button>
+            </div>
+          ))}
+          {images.length < 5 && (
+            <label className="extra-photo-slot">
+              <input className="visually-hidden" type="file" accept="image/*" onChange={(event) => { addImage(event.target.files?.[0], 4); event.target.value = '' }} disabled={busy} />
+              <span className="extra-add-icon"><Upload size={19} /></span><span>{t.scan.addAnotherAngle}</span>
+            </label>
+          )}
+        </div>
+        <div className="scan-actions">
+          <div className="privacy-hint"><ShieldCheck size={16} /><span>{t.scan.privacyHint}</span></div>
+          <button className="button button-primary check-button" type="button" disabled={!images.length || busy} onClick={checkProduct}>
+            {busy ? <><LoaderCircle className="spin" size={18} /> {t.scan.checking}{elapsed > 0 ? ` · ${elapsed}s` : ''}</> : <>{t.scan.checkProduct} <ChevronRight size={18} /></>}
+          </button>
+        </div>
+        {busy && <div className="progress-note" role="status">{slow ? t.scan.wakingServer : t.scan.readingLabel}</div>}
+        {error && <div className="inline-alert error-alert" role="alert"><AlertTriangle size={18} /><span>{error}</span>{!busy && images.length > 0 && <button className="text-button" onClick={checkProduct}>{t.common.retry}</button>}</div>}
+      </details>
     </div>
   )
 }
