@@ -14,7 +14,7 @@ The prototype uses sample readings even when a photo is selected. A packaging ma
 
 ## Why start with packaged food?
 
-A Bangladesh study covering 1,238 respondents found that 86.9% prioritized expiry dates. Our first proposed pilot pairs campus grocery shoppers with nearby retailers. We would measure whether shoppers can correctly read dates faster and whether staff can locate a reported batch. Demand for Khati and willingness to pay still need field testing. [Study](https://doi.org/10.1002/fsn3.4366)
+A Bangladesh study covering 1,238 respondents found that 86.9% prioritized expiry dates. JU_PlanB proposes interviews with 15 shoppers and five shopkeepers in Dhaka, followed by a pilot with one brand and two retail chains. The team would measure the share of flagged batches confirmed on review and the median review time. Demand for Khati and willingness to pay still need field testing. [Study](https://doi.org/10.1002/fsn3.4366)
 
 ## Submission materials
 
