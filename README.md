@@ -2,7 +2,7 @@
 
 A shopper holding a packet of spices can usually find the brand at a glance. Finding a faint expiry stamp, matching it to the batch and describing the problem to someone else takes more work. Khati brings those steps together in Bangla and English.
 
-**Aethermind 2026 · FMCG & Retail · Round 1 static frontend**
+**JU_PlanB · Aethermind 2026 · FMCG & Retail · Round 1 static frontend**
 
 ## Try the judge walkthrough
 

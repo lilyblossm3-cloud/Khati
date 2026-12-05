@@ -1,6 +1,6 @@
 # Khati recording guide
 
-Use the registered team name in the opening. Rehearse with the deployed site open and leave a few seconds before YouTube’s three-minute limit.
+Open with “We are JU_PlanB, and this is Khati.” Rehearse with the deployed site open and leave a few seconds before YouTube’s three-minute limit.
 
 | Time | Screen | Presenter |
 |---|---|---|
